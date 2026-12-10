@@ -58,6 +58,7 @@ jobs:
             'resolves_native_and_npm_launchers_without_a_shell',
             'rejects_missing_node_unrecognized_and_escaping_shims',
             'shutdown_ends_agent_grandchildren_through_the_job_object',
+            'loopback_callback_waits_for_a_request_after_the_browser_connects',
             'clamps_terminal_dimensions'
           )
           foreach ($name in $required) {

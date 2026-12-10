@@ -22,7 +22,7 @@ use local_engine::{
     SpaceHistory, SubmitResult,
 };
 use std::io::{Read, Write};
-use std::net::TcpListener;
+use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use tauri::{Manager, State};
@@ -882,6 +882,30 @@ pub fn run_mcp_if_requested() -> Result<bool, String> {
     mcp::run_from_process_args()
 }
 
+/// Reads the request line of the OAuth callback.
+///
+/// A non-blocking listener hands the same mode to the socket it accepts on
+/// Windows, and a browser connects slightly before it sends the request: the
+/// first read would fail with WSAEWOULDBLOCK (os error 10035). The callback
+/// socket is therefore switched to blocking, with a short timeout.
+fn read_callback_target(stream: &mut TcpStream) -> Result<String, String> {
+    stream
+        .set_nonblocking(false)
+        .and_then(|()| stream.set_read_timeout(Some(Duration::from_secs(10))))
+        .map_err(|error| error.to_string())?;
+    let mut buffer = [0_u8; 8192];
+    let read = stream
+        .read(&mut buffer)
+        .map_err(|error| error.to_string())?;
+    let request = String::from_utf8_lossy(&buffer[..read]);
+    let target = request
+        .lines()
+        .next()
+        .and_then(|line| line.split_whitespace().nth(1))
+        .ok_or_else(|| "invalid OAuth callback".to_string())?;
+    Ok(target.to_string())
+}
+
 fn run_loopback_oauth(auth_base_url: String) -> Result<DesktopOAuthCredential, String> {
     let listener = TcpListener::bind("127.0.0.1:0")
         .map_err(|error| format!("failed to start local OAuth callback: {error}"))?;
@@ -907,16 +931,14 @@ fn run_loopback_oauth(auth_base_url: String) -> Result<DesktopOAuthCredential, S
     loop {
         match listener.accept() {
             Ok((mut stream, _)) => {
-                let mut buffer = [0_u8; 8192];
-                let read = stream
-                    .read(&mut buffer)
-                    .map_err(|error| error.to_string())?;
-                let request = String::from_utf8_lossy(&buffer[..read]);
-                let target = request
-                    .lines()
-                    .next()
-                    .and_then(|line| line.split_whitespace().nth(1))
-                    .ok_or_else(|| "invalid OAuth callback".to_string())?;
+                let target = read_callback_target(&mut stream)?;
+                if !target.starts_with("/auth/callback") {
+                    // A browser may also fetch /favicon.ico; keep waiting for the callback.
+                    let _ = stream.write_all(
+                        b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                    );
+                    continue;
+                }
                 let callback_url = url::Url::parse(&format!("http://127.0.0.1{target}"))
                     .map_err(|error| error.to_string())?;
                 let parameters = callback_url
@@ -1046,5 +1068,34 @@ mod tests {
         assert!(validate_external_url("http://localhost:8787/cloud").is_ok());
         assert!(validate_external_url("file:///tmp/private").is_err());
         assert!(validate_external_url("javascript:alert(1)").is_err());
+    }
+
+    #[test]
+    fn loopback_callback_waits_for_a_request_after_the_browser_connects() {
+        use std::io::Write;
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let address = listener.local_addr().unwrap();
+        let client = std::thread::spawn(move || {
+            let mut stream = std::net::TcpStream::connect(address).unwrap();
+            // A browser connects first and writes the request a moment later.
+            std::thread::sleep(Duration::from_millis(100));
+            stream
+                .write_all(b"GET /auth/callback?code=abc HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+                .unwrap();
+        });
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let target = loop {
+            match listener.accept() {
+                Ok((mut stream, _)) => break read_callback_target(&mut stream).unwrap(),
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                    assert!(Instant::now() < deadline, "the callback never connected");
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                Err(error) => panic!("accept failed: {error}"),
+            }
+        };
+        assert_eq!(target, "/auth/callback?code=abc");
+        client.join().unwrap();
     }
 }
