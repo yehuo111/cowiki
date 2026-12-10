@@ -11,9 +11,11 @@ local Spaces use the embedded Git library.
 ## Install
 
 Download `CoWiki_*_x64-setup.exe` from a desktop release that includes a Windows
-asset. Windows CI/release automation still needs to be enabled upstream; until
-then maintainers can build an unsigned installer using the commands below.
-An older release containing only a DMG does not include Windows support.
+asset. The `Windows Desktop` workflow builds and tests the app on
+`windows-latest`, uploads the installer artifact, and attaches it to a release
+when a `desktop-v*` tag is pushed. Maintainers can also build an unsigned
+installer using the commands below. An older release containing only a DMG does
+not include Windows support.
 
 The NSIS installer installs for the current user and supports English and
 Simplified Chinese. Builds are unsigned; check that the download came from the
@@ -95,11 +97,12 @@ for signing and enterprise deployment options.
 
 ## Validation and release checks
 
-Windows CI integration is pending. A Windows runner should run frontend
-tests/lint, the Rust engine suite (including literal Node argument round trips),
-Clippy, the explicit ConPTY smoke test below, and the NSIS build. Retain the
-installer artifact and attach it to desktop releases after the native checks
-pass. Cross-platform checks alone are not sufficient to promote this alpha.
+`.github/workflows/windows-desktop.yml` runs the frontend tests/lint/build, the
+Rust engine suite (including a check that the Windows-only tests are actually
+collected), Clippy, the explicit ConPTY smoke test below, and the NSIS build on
+`windows-latest`. It retains the installer artifact with a SHA256, and a
+`desktop-v*` tag publishes it to a release. Cross-platform checks alone are not
+sufficient to promote this alpha.
 
 Run the terminal smoke explicitly on native Windows (Node.js required):
 
@@ -132,3 +135,12 @@ version and installer SHA, then check:
 
 Cross-compilation and Wine engine tests are useful additional checks; they do
 not establish native WebView2, ConPTY, installer, or real-provider behavior.
+
+## Credits
+
+The first Windows implementation lives in [PR #154](https://github.com/wfnuser/cowiki/pull/154)
+by [@tiammomo](https://github.com/tiammomo): platform paths, the native launcher
+and npm shim discovery, snapshot byte preservation, the NSIS configuration, and
+this guide started there. This branch ports that work onto the current `dev`,
+adapts it to the newer `agent_runtime` and local engine, and adds the Agent
+readiness/Job Object handling plus the Windows CI and release pipeline.
