@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, ChildStdin, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Condvar, Mutex};
@@ -251,7 +251,7 @@ impl RpcProcess {
         on_incoming: IncomingHandler,
         on_exit: ExitHandler,
     ) -> Result<Arc<Self>, String> {
-        let mut command = Command::new(&spec.program);
+        let mut command = crate::quiet_command::quiet(&spec.program);
         command
             .args(&spec.args)
             .current_dir(&spec.cwd)
@@ -446,15 +446,24 @@ impl RpcProcess {
     }
 
     /// Ends the process group CoWiki created for this Agent. Windows keeps the
-    /// tree in a Job Object and keeps `taskkill /T /F` as a fallback.
+    /// tree in a Job Object and keeps `taskkill /T /F` as a fallback for
+    /// processes that escaped the job before it was assigned.
     fn stop_group(&self, signal: Signal) {
         #[cfg(windows)]
         {
             let _ = signal;
             self.job.terminate();
-            let _ = Command::new("taskkill")
-                .args(["/T", "/F", "/PID", &self.pid.to_string()])
-                .status();
+            // The job already ended everything it holds. Taskkill only runs
+            // for processes outside it, and must stay silent: a console
+            // window or a "process not found" line would surface in the UI.
+            if self.job.has_members() {
+                let _ = crate::quiet_command::quiet("taskkill")
+                    .args(["/T", "/F", "/PID", &self.pid.to_string()])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status();
+            }
         }
         #[cfg(unix)]
         signal_group(self.pid, signal);

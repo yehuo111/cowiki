@@ -9,6 +9,7 @@ mod mcp;
 mod obsidian;
 mod personal;
 mod platform;
+mod quiet_command;
 mod terminal;
 mod web_source;
 

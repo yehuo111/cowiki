@@ -17,7 +17,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -190,7 +190,7 @@ fn run_quiet(
     environment: &[(String, String)],
     timeout: Duration,
 ) -> Option<String> {
-    let mut child = Command::new(executable)
+    let mut child = crate::quiet_command::quiet(executable)
         .args(args)
         .current_dir(probe_directory())
         .env_clear()
@@ -279,8 +279,8 @@ pub fn claude_account_label(status: &Value) -> Option<String> {
 }
 
 fn probe_directory() -> PathBuf {
-    std::env::var_os("HOME")
-        .map(PathBuf::from)
+    // Windows has USERPROFILE, not HOME; platform::home_dir covers both.
+    crate::platform::home_dir()
         .filter(|home| home.is_dir())
         .unwrap_or_else(std::env::temp_dir)
 }
