@@ -44,6 +44,12 @@ PowerShell wrappers, aliases, and WSL commands are not supported launchers.
 Their readiness error explains how to install a supported CLI. Merely listing
 an Agent in the UI does not imply that its vendor supports Windows.
 
+CoWiki starts an Agent CLI and shows what that CLI reports. Accounts and
+subscriptions belong to the provider: Codex can refuse a country or region
+(`unsupported_country_region_territory`), and Kimi Code requires a Kimi Code
+subscription. Configure the provider's own sign-in, proxy, or plan first; the
+same error text appears in a plain terminal.
+
 The embedded terminal uses Windows ConPTY. Codex login runs in the same native
 terminal; authentication remains owned by the CLI. CoWiki does not read Agent
 credentials. Live sessions start in the Draft folder, and Background sessions
