@@ -469,8 +469,7 @@ impl LocalEngine {
             Err(_) => {
                 let mut options = RepositoryInitOptions::new();
                 options.initial_head("main");
-                Repository::init_opts(&local_path, &options)
-                    .map_err(|e| format!("cannot initialize local Git repository: {e}"))?
+                Repository::init_opts(&local_path, &options).map_err(git_repository_error)?
             }
         };
         if portable_cloud_link_path(&local_path).is_file() {
@@ -2223,8 +2222,7 @@ fn commit_imported_copy(root: &Path, name: &str) -> Result<(), String> {
         Err(_) => {
             let mut options = RepositoryInitOptions::new();
             options.initial_head("main");
-            Repository::init_opts(root, &options)
-                .map_err(|e| format!("cannot initialize local Git repository: {e}"))?
+            Repository::init_opts(root, &options).map_err(git_repository_error)?
         }
     };
     let mut index = repo.index().map_err(|error| error.to_string())?;
@@ -2728,6 +2726,19 @@ fn text_file_diff(
         additions,
         deletions,
     }
+}
+
+/// libgit2 on Windows rejects paths longer than MAX_PATH. Tell the person what
+/// to do instead of surfacing the raw `class=Filesystem` error.
+fn git_repository_error(error: git2::Error) -> String {
+    let text = error.to_string();
+    if text.contains("path too long") {
+        return "The Space folder path is too long for the embedded Git library. \
+                Windows keeps Git paths under 260 characters; move the Space to a shorter path \
+                and try again."
+            .to_string();
+    }
+    format!("cannot initialize local Git repository: {text}")
 }
 
 fn validate_slug(value: &str) -> Result<(), String> {
@@ -3316,6 +3327,30 @@ mod tests {
         assert_eq!(
             super::normalize_path(std::path::Path::new(r"分类\中文 笔记.md")),
             "分类/中文 笔记.md"
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn long_space_paths_report_a_clear_windows_limit() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut folder = temp.path().to_path_buf();
+        for index in 0..15 {
+            folder = folder.join(format!("segment-{index:02}-padding"));
+        }
+        std::fs::create_dir_all(&folder).unwrap();
+        assert!(
+            folder.as_os_str().len() > 260,
+            "the fixture must exceed MAX_PATH: {}",
+            folder.display()
+        );
+        let engine = LocalEngine::open(&temp.path().join("metadata")).unwrap();
+        let error = engine
+            .add_space("长路径", "long-path", &folder)
+            .expect_err("libgit2 rejects paths past MAX_PATH on Windows");
+        assert!(
+            error.contains("too long") && error.contains("shorter path"),
+            "the limit must be explained to the person: {error}"
         );
     }
 

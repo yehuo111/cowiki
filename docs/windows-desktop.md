@@ -113,9 +113,11 @@ version and installer SHA, then check:
   and under a profile whose `%USERPROFILE%` contains Chinese characters. Edit,
   auto-save, rename/delete, search, import supported sources, and open the
   working diff and checkpoints while offline.
-- Open a Space whose path is longer than 260 characters. Windows needs
-  `LongPathsEnabled` for some tools; record whether the app, the embedded Git
-  library and MCP still work on the target machine.
+- Open a Space whose folder path is longer than 260 characters. The embedded
+  Git library rejects such a Space with an explanation and the UI asks for a
+  shorter path, so the app cannot offer long-path Spaces on Windows: keep the
+  Space root under the 260-character limit even when Windows itself allows
+  longer paths.
 - Run a native or npm Agent, complete its login, resize the terminal, and close
   it. Verify MCP can find the same Space, and that `Get-Process` shows no Agent
   child processes left behind after the session ends. Review, merge, and discard
