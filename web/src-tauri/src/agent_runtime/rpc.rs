@@ -74,8 +74,7 @@ impl JobObject {
     }
 
     fn assign(&self, child: &Child, label: &str) -> Result<(), String> {
-        let assigned =
-            unsafe { AssignProcessToJobObject(self.0, child.as_raw_handle() as HANDLE) };
+        let assigned = unsafe { AssignProcessToJobObject(self.0, child.as_raw_handle() as HANDLE) };
         if assigned == 0 {
             return Err(format!(
                 "could not add {label} to its process job: {}",

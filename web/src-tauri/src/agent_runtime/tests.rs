@@ -59,8 +59,7 @@ impl ProviderLauncher for FakeLauncher {
 fn node() -> PathBuf {
     // The same resolution production uses, so `node.exe` on Windows and the
     // login-shell lookup on POSIX are both exercised here.
-    crate::terminal::resolve_named_executable("node")
-        .expect("these tests need Node.js on PATH")
+    crate::terminal::resolve_named_executable("node").expect("these tests need Node.js on PATH")
 }
 
 struct Harness {

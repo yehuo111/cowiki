@@ -642,9 +642,10 @@ impl AgentLaunchCommand {
             .iter()
             .map(|argument| match argument {
                 AgentArgument::Literal(text) => (*text).to_string(),
-                AgentArgument::Env(key) => {
-                    self.environment_value(key).map(str::to_string).unwrap_or_default()
-                }
+                AgentArgument::Env(key) => self
+                    .environment_value(key)
+                    .map(str::to_string)
+                    .unwrap_or_default(),
             })
             .collect()
     }
@@ -1012,16 +1013,13 @@ fn is_executable_file(candidate: &Path) -> bool {
     let Ok(metadata) = candidate.metadata() else {
         return false;
     };
-    if !metadata.is_file() {
-        return false;
-    }
     #[cfg(unix)]
     {
-        metadata.permissions().mode() & 0o111 != 0
+        metadata.is_file() && metadata.permissions().mode() & 0o111 != 0
     }
     #[cfg(not(unix))]
     {
-        true
+        metadata.is_file()
     }
 }
 
@@ -1752,7 +1750,10 @@ mod tests {
             .environment_value("COWIKI_AGENT_PROMPT")
             .unwrap()
             .contains("Before claiming that knowledge is absent"));
-        assert_eq!(hermes.shell_command(), "exec '/opt/homebrew/bin/hermes' chat");
+        assert_eq!(
+            hermes.shell_command(),
+            "exec '/opt/homebrew/bin/hermes' chat"
+        );
         assert!(hermes
             .environment_value("HERMES_EPHEMERAL_SYSTEM_PROMPT")
             .unwrap()

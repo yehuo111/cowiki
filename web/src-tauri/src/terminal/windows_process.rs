@@ -277,11 +277,19 @@ mod tests {
         writer.flush().unwrap();
         let deadline = Instant::now() + Duration::from_secs(10);
         let mut output = Vec::new();
+        let mut answered_cursor_query = false;
         while Instant::now() < deadline {
             match receive.recv_timeout(Duration::from_millis(100)) {
                 Ok(bytes) => output.extend(bytes),
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
                 Err(_) => break,
+            }
+            // ConPTY asks the terminal for its cursor position before it draws.
+            // The real terminal (xterm.js) answers; this test stands in for it.
+            if !answered_cursor_query && String::from_utf8_lossy(&output).contains("\u{1b}[6n") {
+                writer.write_all(b"\x1b[1;1R").unwrap();
+                writer.flush().unwrap();
+                answered_cursor_query = true;
             }
             if String::from_utf8_lossy(&output).contains("COWIKI_PTY_OK:hello") {
                 break;
@@ -290,10 +298,14 @@ mod tests {
         let observed = String::from_utf8_lossy(&output).contains("COWIKI_PTY_OK:hello");
         let _ = child.kill();
         child.wait().unwrap();
-        assert!(String::from_utf8_lossy(&output).contains(&format!(
-            "COWIKI_ARG:{}",
-            serde_json::to_string(argument).unwrap()
-        )));
+        assert!(
+            String::from_utf8_lossy(&output).contains(&format!(
+                "COWIKI_ARG:{}",
+                serde_json::to_string(argument).unwrap()
+            )),
+            "ConPTY output: {}",
+            String::from_utf8_lossy(&output)
+        );
         assert!(
             observed,
             "ConPTY output: {}",
