@@ -2838,9 +2838,11 @@ function findDiffForPath(diffs: FileDiff[], path: string): FileDiff | undefined 
 
 function isMissingLocalPageError(error: unknown): boolean {
   const message = String(error).toLowerCase();
+  // Windows localizes the sentence, but “(os error 2/3)” stays ASCII.
   return message.includes('no such file or directory')
     || message.includes('not found')
-    || message.includes('cannot find the file');
+    || message.includes('cannot find the file')
+    || /\(os error [23]\)$/.test(message.trim());
 }
 
 // ── Discover View ──
