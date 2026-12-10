@@ -204,7 +204,7 @@ function mergePageTrees(main: PageMeta[], draft: PageMeta[]): PageMeta[] {
 }
 
 export function MainLayout() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [auth, setAuth] = useState(() => getCurrentAuth());
   const desktop = isDesktopClient();
   const navigate = useNavigate();
@@ -1255,7 +1255,7 @@ export function MainLayout() {
     const isCurrent = () => pluginSnapshot.current.space?.id === ws.id && pluginSnapshot.current.activation === activation;
     const features = spaceFeatures[ws.id] ?? await loadSpaceFeatures(ws);
     const pages = createSpacePageAdapter(pagePorts(ws, isCurrent), isCurrent);
-    return { pages, path: await ensureDatePage(pages, features.journal, new Date()) };
+    return { pages, path: await ensureDatePage(pages, features.journal, new Date(), new Date(), locale) };
   };
 
   const addTaskToToday = async (line: string) => {

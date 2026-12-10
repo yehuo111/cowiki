@@ -226,6 +226,8 @@ export const ZH_CN = {
   'Go to a day': '跳转到日期',
   'Journal calendar': '日记日历',
   'Write in this day': '记录这一天',
+  'Write today’s journal': '写今天的日记',
+  'Open as a page': '作为页面打开',
   'Previous month': '上个月',
   'Next month': '下个月',
   'Clear': '清除',
