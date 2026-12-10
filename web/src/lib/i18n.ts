@@ -624,6 +624,27 @@ export const ZH_CN = {
   'Opening sign-in…': '正在打开登录…',
   'Start {name}': '启动 {name}',
   'Starting {name}…': '正在启动 {name}…',
+
+  // Obsidian import dialog
+  'CoWiki reads the vault and works on a copy. Your vault and its Obsidian settings are not changed, so you can keep using both.': 'CoWiki 会读取仓库并在副本上工作；原仓库及其 Obsidian 设置不会改动，两边可以继续同时使用。',
+  'Checking the vault…': '正在检查仓库…',
+  'Choose vault folder': '选择仓库文件夹',
+  'Choose another': '换一个',
+  'Notes': '笔记',
+  'Attachments': '附件',
+  'Folders': '文件夹',
+  'Wikilinks': '双链',
+  'Size': '大小',
+  '{count} entries': '{count} 篇',
+  '(from Daily Notes settings)': '（来自 Daily Notes 设置）',
+  '(detected)': '（自动识别）',
+  ', template {path}': '，模板 {path}',
+  'Copy to': '复制到',
+  'Choose a folder': '选择文件夹',
+  'Change…': '更改…',
+  'A report with everything found is added to the new Space as “CoWiki Import Report”.': '导入后会在新空间里生成一份“CoWiki Import Report”，记录所有发现的内容。',
+  'Importing…': '正在导入…',
+  'Import copy': '导入副本',
 } as const;
 
 export type TranslationKey = keyof typeof ZH_CN;
