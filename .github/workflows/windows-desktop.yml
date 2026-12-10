@@ -51,6 +51,7 @@ jobs:
           $required = @(
             'unicode_space_paths_survive_review_background_merge_and_reopen',
             'windows_drive_and_unc_paths_cannot_be_used_as_relative_content_paths',
+            'long_space_paths_report_a_clear_windows_limit',
             'native_arguments_preserve_prompts_and_mcp_configuration',
             'extensionless_node_entrypoints_require_a_node_shebang',
             'resolves_native_and_npm_launchers_without_a_shell',
