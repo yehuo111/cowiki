@@ -906,6 +906,97 @@ fn read_callback_target(stream: &mut TcpStream) -> Result<String, String> {
     Ok(target.to_string())
 }
 
+/// The page the browser lands on after GitHub hands the callback back.
+///
+/// It is a single self-contained HTML document: no assets are requested, it
+/// matches the desktop app's dark palette, and it picks English or Chinese
+/// from `navigator.language` so the person knows they can close the tab.
+fn oauth_result_page(success: bool) -> String {
+    let (title, title_zh, body, body_zh, mark, tone) = if success {
+        (
+            "You're signed in",
+            "已登录",
+            "CoWiki Cloud is connected. You can close this tab and return to the CoWiki window.",
+            "CoWiki Cloud 已连接，可以关闭本页回到 CoWiki 窗口。",
+            "✓",
+            "#e2590b",
+        )
+    } else {
+        (
+            "Sign-in didn't finish",
+            "登录未完成",
+            "Close this tab and try again from CoWiki.",
+            "请关闭本页，回到 CoWiki 重试。",
+            "!",
+            "#b4451f",
+        )
+    };
+    OAUTH_RESULT_PAGE
+        .replace("__TITLE__", title)
+        .replace("__TITLE_ZH__", title_zh)
+        .replace("__BODY__", body)
+        .replace("__BODY_ZH__", body_zh)
+        .replace("__MARK__", mark)
+        .replace("__TONE__", tone)
+}
+
+fn oauth_result_response(success: bool) -> Vec<u8> {
+    let page = oauth_result_page(success);
+    format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        page.len(),
+        page
+    )
+    .into_bytes()
+}
+
+const OAUTH_RESULT_PAGE: &str = r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CoWiki sign-in</title>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: grid; place-items: center;
+    background: #141413; color: #f5f2ec;
+    font: 16px/1.55 -apple-system, "Segoe UI", "Helvetica Neue", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  main { width: 100%; max-width: 420px; padding: 40px 32px; text-align: center; }
+  .mark {
+    width: 56px; height: 56px; margin: 0 auto 22px; border-radius: 16px;
+    display: grid; place-items: center; background: __TONE__; color: #fff;
+    font: 700 26px/1 system-ui, sans-serif;
+    box-shadow: 0 8px 24px color-mix(in srgb, __TONE__ 32%, transparent);
+  }
+  h1 { margin: 0 0 10px; font-size: 21px; font-weight: 650; letter-spacing: -0.01em; }
+  p { margin: 0; color: #a8a29a; font-size: 15px; }
+  .brand {
+    margin-top: 32px; font-size: 11px; font-weight: 600;
+    letter-spacing: 0.14em; text-transform: uppercase; color: #6f6a62;
+  }
+</style>
+</head>
+<body>
+<main>
+  <div class="mark" aria-hidden="true">__MARK__</div>
+  <h1 id="title">__TITLE__</h1>
+  <p id="body">__BODY__</p>
+  <div class="brand">CoWiki</div>
+</main>
+<script>
+  if (/^zh/i.test(navigator.language || '')) {
+    document.getElementById('title').textContent = '__TITLE_ZH__';
+    document.getElementById('body').textContent = '__BODY_ZH__';
+  }
+</script>
+</body>
+</html>
+"#;
+
 fn run_loopback_oauth(auth_base_url: String) -> Result<DesktopOAuthCredential, String> {
     let listener = TcpListener::bind("127.0.0.1:0")
         .map_err(|error| format!("failed to start local OAuth callback: {error}"))?;
@@ -956,14 +1047,19 @@ fn run_loopback_oauth(auth_base_url: String) -> Result<DesktopOAuthCredential, S
                         user_id: user_id.clone(),
                     }
                 } else {
-                    let code = parameters
-                        .get("code")
-                        .ok_or("missing desktop exchange code")?;
-                    exchange_desktop_oauth_code(&auth_base_url, code)?
+                    let Some(code) = parameters.get("code") else {
+                        let _ = stream.write_all(&oauth_result_response(false));
+                        return Err("Cloud sign-in returned no exchange code".to_string());
+                    };
+                    match exchange_desktop_oauth_code(&auth_base_url, code) {
+                        Ok(credential) => credential,
+                        Err(error) => {
+                            let _ = stream.write_all(&oauth_result_response(false));
+                            return Err(error);
+                        }
+                    }
                 };
-                let body = "CoWiki Cloud sign-in complete. You can return to the desktop app.";
-                let response = format!("HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body);
-                let _ = stream.write_all(response.as_bytes());
+                let _ = stream.write_all(&oauth_result_response(true));
                 return Ok(credential);
             }
             Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
@@ -1068,6 +1164,21 @@ mod tests {
         assert!(validate_external_url("http://localhost:8787/cloud").is_ok());
         assert!(validate_external_url("file:///tmp/private").is_err());
         assert!(validate_external_url("javascript:alert(1)").is_err());
+    }
+
+    #[test]
+    fn oauth_result_pages_are_self_contained() {
+        let success = oauth_result_page(true);
+        assert!(success.starts_with("<!doctype html>"));
+        assert!(success.contains("You're signed in"));
+        assert!(success.contains("已登录"));
+        assert!(success.contains("CoWiki Cloud is connected"));
+        assert!(!success.contains("__"), "every placeholder is filled");
+
+        let failure = oauth_result_page(false);
+        assert!(failure.contains("Sign-in didn't finish"));
+        assert!(failure.contains("登录未完成"));
+        assert!(!failure.contains("__"));
     }
 
     #[test]
