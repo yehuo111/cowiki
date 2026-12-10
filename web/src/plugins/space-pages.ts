@@ -28,9 +28,12 @@ function message(error: unknown): string {
 function missing(error: unknown): boolean {
   // The current desktop IPC returns OS error strings rather than typed errors.
   // Do NOT interpret arbitrary “not found” messages (e.g. Git errors) as absence.
+  // Windows localizes the sentence (for example 系统找不到指定的路径。), but the
+  // trailing “(os error 2/3)” stays in ASCII, so match on that too.
   return errorCode(error) === 'ENOENT'
     || /^No such file or directory \(os error 2\)$/.test(message(error))
-    || /^The system cannot find the (?:file|path) specified\. \(os error [23]\)$/.test(message(error));
+    || /^The system cannot find the (?:file|path) specified\. \(os error [23]\)$/.test(message(error))
+    || /\(os error [23]\)$/.test(message(error));
 }
 
 function markdownPath(path: string): void {
