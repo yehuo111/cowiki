@@ -190,7 +190,10 @@ fn run_quiet(
     environment: &[(String, String)],
     timeout: Duration,
 ) -> Option<String> {
-    let mut child = crate::quiet_command::quiet(executable)
+    let (program, shim_arguments) = crate::terminal::resolve_native_launch(executable)
+        .unwrap_or_else(|_| (executable.to_path_buf(), Vec::new()));
+    let mut child = crate::quiet_command::quiet(&program)
+        .args(shim_arguments)
         .args(args)
         .current_dir(probe_directory())
         .env_clear()
@@ -412,9 +415,11 @@ fn spawn_listening(
             .iter()
             .map(|(key, value)| (key.to_string(), value.to_string())),
     );
+    let (program, mut resolved_arguments) = crate::terminal::resolve_native_launch(program)?;
+    resolved_arguments.extend(args.iter().map(|argument| argument.to_string()));
     let spec = LaunchSpec {
-        program: program.to_path_buf(),
-        args: args.iter().map(|arg| arg.to_string()).collect(),
+        program,
+        args: resolved_arguments,
         cwd: probe_directory(),
         env,
     };

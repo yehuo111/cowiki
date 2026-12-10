@@ -5,12 +5,12 @@ use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
 #[derive(Debug)]
-pub(super) struct Invocation {
+pub(crate) struct Invocation {
     pub program: PathBuf,
     pub arguments: Vec<OsString>,
 }
 
-pub(super) fn find_executable(
+pub(crate) fn find_executable(
     name: &str,
     directories: impl IntoIterator<Item = PathBuf>,
 ) -> Option<PathBuf> {
@@ -23,7 +23,7 @@ pub(super) fn find_executable(
         .find(|path| path.is_file())
 }
 
-pub(super) fn resolve(
+pub(crate) fn resolve(
     executable: &Path,
     directories: impl IntoIterator<Item = PathBuf>,
 ) -> Result<Invocation, String> {
@@ -199,6 +199,22 @@ mod tests {
             std::fs::write(&shim, text).unwrap();
             assert!(npm_entrypoint(&shim).is_err());
         }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn native_launch_resolves_an_npm_shim_to_node() {
+        let temp = tempfile::tempdir().unwrap();
+        let shim = npm_fixture(temp.path());
+        std::fs::write(temp.path().join("node.exe"), "fixture").unwrap();
+        let (program, arguments) = super::super::resolve_native_launch(&shim).unwrap();
+        assert_eq!(program, temp.path().join("node.exe"));
+        assert_eq!(
+            arguments.len(),
+            1,
+            "the resolved entry is the first argument"
+        );
+        assert!(arguments[0].ends_with("cli.js"));
     }
 
     #[cfg(windows)]

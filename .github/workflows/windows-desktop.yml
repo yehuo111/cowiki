@@ -53,6 +53,7 @@ jobs:
             'windows_drive_and_unc_paths_cannot_be_used_as_relative_content_paths',
             'long_space_paths_report_a_clear_windows_limit',
             'native_arguments_preserve_prompts_and_mcp_configuration',
+            'native_launch_resolves_an_npm_shim_to_node',
             'extensionless_node_entrypoints_require_a_node_shebang',
             'resolves_native_and_npm_launchers_without_a_shell',
             'rejects_missing_node_unrecognized_and_escaping_shims',

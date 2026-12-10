@@ -8,7 +8,7 @@
 use crate::agent_execution_gate::CloseLease;
 use crate::agent_execution_gate::{AgentExecutionGate, ExecutionScope, StartLease};
 #[cfg(any(windows, test))]
-mod windows_process;
+pub(crate) mod windows_process;
 
 use crate::local_engine::LocalEngine;
 use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
@@ -780,6 +780,30 @@ fn readiness_error(readiness: &AgentReadiness) -> String {
 /// CLI directly with a fixed argv.
 pub(crate) fn resolve_agent_executable(agent: AgentKind) -> Option<PathBuf> {
     resolve_named_executable(agent.command())
+}
+
+/// Resolves a launcher for a native Agent session or probe.
+///
+/// An npm `.cmd` shim becomes `node.exe <entry>` so prompts and MCP JSON stay
+/// literal argv instead of being re-parsed by the cmd.exe wrapper Rust creates
+/// for batch files.
+pub(crate) fn resolve_native_launch(program: &Path) -> Result<(PathBuf, Vec<String>), String> {
+    #[cfg(windows)]
+    {
+        let invocation = windows_process::resolve(program, agent_search_directories())?;
+        Ok((
+            invocation.program,
+            invocation
+                .arguments
+                .into_iter()
+                .map(|argument| argument.to_string_lossy().into_owned())
+                .collect(),
+        ))
+    }
+    #[cfg(not(windows))]
+    {
+        Ok((program.to_path_buf(), Vec::new()))
+    }
 }
 
 /// Finds `command` through the login shell, then the usual install folders.
